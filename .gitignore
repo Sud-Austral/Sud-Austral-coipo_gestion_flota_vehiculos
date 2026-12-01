@@ -3,3 +3,6 @@
 *.csv
 datos/
 _resumen.json
+
+# Variables de entorno: nunca se versionan (G8-8 de coipo_jueces)
+/.env
