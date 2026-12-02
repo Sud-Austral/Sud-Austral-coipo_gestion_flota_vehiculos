@@ -363,8 +363,9 @@ dl.ficha dd{margin:0;min-width:0}
 .orden h3{font-size:20px;color:#064928}
 .orden table td{border-bottom:1px solid #ddd;padding:5px 6px;color:#111}
 .orden table td:first-child{color:#555;width:30%;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
-.orden .pie{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--e-4);margin-top:var(--e-6);text-align:center;font-size:12px;color:#333}
+.orden .pie{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--e-4);margin-top:var(--e-6);text-align:center;font-size:12px;color:#333}
 .orden .pie div{border-top:1px solid #333;padding-top:4px}
+@media (max-width:560px){.orden .pie{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .orden .sello{display:inline-block;border:2px solid #1d4f8c;color:#1d4f8c;padding:2px 8px;font-weight:700;font-size:11px;letter-spacing:.08em;transform:rotate(-2deg)}
 
 /* Barras de reporte */
@@ -1717,11 +1718,19 @@ function abrirOrden(id){
    <tr><td>Tarjeta combustible</td><td>${esc(r.tarjeta||v.tarjeta)}</td></tr>
   </tbody></table>
   <p style="margin-top:12px;font-size:12px">1. En caso de colisión o choque: dejar constancia en Carabineros indicando la póliza ${v.poliza}, vigente hasta ${fF(v.polizaVence)}.<br>2. Asistencia en viaje: 22 826 1101 · 22 797 6100, indicando patente ${esc(r.pat)} y RUT 61.313.000-4 CONAF.<br>3. Devolver con el estanque al menos en 1/4.</p>
-  <div class="pie"><div>Firma conductor</div><div>V°B° Unidad de Vehículos</div><div>Recepción conforme</div></div></div>
+  <div class="pie"><div>Firma del requirente<br><span class="peq">${esc(nom(r.sol))}</span></div><div>Firma conductor</div><div>V°B° Unidad de Vehículos</div><div>Recepción conforme</div></div></div>
   <p class="tenue peq">Formato basado en el comprobante «Salida Vehículo» de GESAD. La póliza indicada es ficticia.</p></div></div></div>`;
   const cerrar=()=>{$("#capa2").innerHTML="";document.removeEventListener("keydown",esc_)}; const esc_=e=>{if(e.key==="Escape")cerrar()};
   $("#bajar-orden").onclick=()=>{ const t0=document.title; document.title=`Orden de salida ${r.id}`; document.body.classList.add("imprime-orden"); const fin=()=>{document.body.classList.remove("imprime-orden"); document.title=t0; removeEventListener("afterprint",fin)}; addEventListener("afterprint",fin); try{ window.print(); }catch(e){ tostada("La descarga no está disponible en esta vista previa: ábrela desde GitHub Pages."); fin(); } };
   $("#cerrar2").onclick=cerrar; $("#velo2").onclick=e=>{if(e.target.id==="velo2")cerrar()}; document.addEventListener("keydown",esc_); $("#cerrar2").focus();
+}
+
+/* Imprimir la hoja de salida desde el detalle, sin pasar por el diálogo de la orden (encargado y administrador nacional). */
+function imprimirHojaDeSalida(id){
+  abrirOrden(id);
+  const cerrar=()=>{ $("#cerrar2")?.click(); removeEventListener("afterprint",cerrar) };
+  addEventListener("afterprint",cerrar);
+  $("#bajar-orden").click();
 }
 
 /* ======================= AUDITORÍA (perfil Auditor, sólo lectura) ======================= */
@@ -2065,7 +2074,7 @@ function abrirSalida(id){
   else if(r.est==="PEND_JEFE") accion = `<p class="nota">Esperando la visación de ${esc(nom(r.jefe))}.</p>`;
   else if(r.obsLog) accion = `<p class="nota">${esc(r.obsLog)}</p>`;
   if(gestor&&!paso.hecho&&!paso.conf&&!paso.anular&&rol==="super"&&(r._snaps||[]).length) accion+=`<p class="tenue peq" style="margin-top:var(--e-3)">¿El último registro fue un error? <button class="btn sec chico" type="button" id="x-anular">Anular último registro</button></p>`;
-  const cuerpo=`<div class="estado-linea">${chipR(r.est)}</div>${gestor?pasosHTML(r):flujoHTML(r.est)}
+  const cuerpo=`<div class="estado-linea">${chipR(r.est)}${gestor&&["CONFIRMADA","EN_TERRENO","FINALIZADA"].includes(r.est)?`<button class="btn chico" type="button" style="margin-left:auto" data-imprimir-orden="${r.id}" title="Abre el diálogo de impresión con la hoja de salida">Imprimir hoja de salida</button>`:""}</div>${gestor?pasosHTML(r):flujoHTML(r.est)}
    <div class="seccion"><h3>Solicitud</h3><dl class="ficha"><dt>Cometido</dt><dd>${esc(r.cometido)}</dd>${r.urg?`<dt>Asignación manual</dt><dd>Asignada sin solicitud del funcionario por ${esc(nom(r.urg.por))}, el ${fFH(r.urg.t)}. Motivo: ${esc(r.urg.motivo)}</dd>`:""}<dt>Destino</dt><dd>${r.destinos.map(d=>esc(`${d.lug}, ${d.com} (${d.reg})`)).join("<br>")}</dd><dt>Periodo</dt><dd class="num">${fFH(r.salida)} → ${fFH(r.regreso)}</dd><dt>Personas</dt><dd>${pasajeros(r)} · ${[r.sol!==r.cond?nom(r.sol)+" (solicitante)":"",r.cond?nom(r.cond)+" (conductor)":r.reqCond?"conductor del pool":"",r.relevo?nom(r.relevo)+" (relevo)":"",...r.pas.map(nom)].filter(Boolean).map(esc).join(", ")}</dd><dt>Requisitos</dt><dd>${[r.req.t4?"4x4":"",r.req.carga?"espacio de carga":""].filter(Boolean).join(" · ")||"—"}</dd><dt>Distancia</dt><dd>${distanciaTxt(r)}</dd><dt>Solicita</dt><dd>${esc(nom(r.sol))} · ${r.urg?"asigna":"autoriza"} ${esc(nom(r.aprobo||r.jefe))}${r.aprobo&&r.aprobo!==r.jefe?` (subrogante de ${esc(nom(r.jefe))})`:""}</dd><dt>Imputación</dt><dd>${r.cc?`<span class="mono">${esc(r.cc)}</span> ${cc?esc(cc.t):""}`:(r.urg?"Por definir":"Por definir (jefatura)")}</dd>${r.pat?`<dt>Vehículo</dt><dd>${placa(r.pat)} ${esc(VX[r.pat].marca+" "+VX[r.pat].modelo)}</dd>`:""}</dl>
    ${["CONFIRMADA","EN_TERRENO","FINALIZADA"].includes(r.est)?`<div><button class="btn sec chico" type="button" data-orden="${r.id}">Ver orden de salida</button></div>`:""}</div>
    ${histHTML(r)}
@@ -2788,6 +2797,7 @@ post.config = ()=>{ const V=$("#vista"); V.querySelectorAll("[data-cfg]").forEac
 
 /* ======================= Delegación global ======================= */
 document.addEventListener("click",e=>{
+  const ip=e.target.closest("[data-imprimir-orden]"); if(ip){ if(puedeGestionar()) imprimirHojaDeSalida(ip.dataset.imprimirOrden); return }
   const o=e.target.closest("[data-orden]"); if(o){abrirOrden(o.dataset.orden);return}
   const s=e.target.closest("[data-sal]"); if(s){abrirSalida(s.dataset.sal);return}
   const c=e.target.closest("[data-cond]"); if(c&&!e.target.closest("select")){abrirConductor(c.dataset.cond);return}
