@@ -32,7 +32,7 @@ Manual: [`manuales/manual-usuario-v4.pdf`](manuales/manual-usuario-v4.pdf) (cinc
 | La jefatura que autoriza se toma de la nómina y no se puede cambiar | §4.3: el solicitante elegía a su jefatura | Nueva solicitud, paso 1 |
 | La asignación manual avisa por correo a la jefatura directa del funcionario, y un filtro reúne esas salidas | Diferencia maqueta y ERS (decisión 2.31) | Salidas a terreno |
 | Bitácora: foto del tablero obligatoria, conductor que retira y que entrega, estado del vehículo al entregar y al recibir, y devolución de la tarjeta de combustible | §5.1: odómetro sin respaldo, «Recepción Conforme» sin checklist, sin conductor real ni devolución de tarjeta | Entregar y recibir vehículo |
-| Cargas para revisar: rendimiento fuera de lo habitual, dos cargas en menos de 24 horas o precio por litro atípico | §5.4: sin reglas de uso indebido de la tarjeta | Combustible y gastos |
+| Cargas para revisar: rendimiento fuera de lo habitual, dos cargas en menos de 24 horas, precio por litro atípico u odómetro no confiable | §5.4: sin reglas de uso indebido de la tarjeta | Combustible y gastos |
 | Plazo de la jefatura: cada solicitud muestra los días hábiles de espera, con marca «fuera de plazo» sobre 2 | §4.3: sin plazos ni avisos | Por aprobar (jefatura) |
 | Ausencia y subrogancia: la jefatura registra quién la subroga y hasta cuándo; nadie aprueba su propia solicitud | §4.3 y §6: sin subrogancia ni jefatura directa | Por aprobar → Ausencia y subrogancia; usuario de prueba «Jefatura subrogante» |
 | Salidas con regreso atrasado: marca, filtro y aviso en el Inicio; el vehículo y el conductor no se ofrecen hasta que vuelvan | §5.1: una salida puede no cerrarse nunca | Salidas a terreno, filtro «Atrasadas» |
@@ -50,6 +50,36 @@ emisor de la tarjeta) queda en el informe de auditoría y no se simula.
 
 El QR de verificación de la orden de salida (§5.2) se probó en la versión 4 y se retiró el 10-11-2026: se mantiene la
 decisión 2.1 de dejarlo fuera.
+
+### Observaciones de GEFA del 03-12-2026: el odómetro de COPEC
+
+Correo de la Sección Servicios Generales: el conductor dicta el odómetro y el vendedor de la estación lo digita a mano, así que
+**lo confiable de cada carga son los litros y el monto**. La v4 lo incorpora en «Combustible y gastos»:
+
+- **Importar archivo COPEC.** Sólo se rechaza una fila si la patente no está registrada o si está duplicada. El duplicado se
+  detecta por el **comprobante de transacción**, como en el archivo real, y no por fecha y litros: dos cargas legítimas del mismo
+  vehículo el mismo día entran las dos. Si el odómetro retrocede, supera 1.500.000 km (valores de relleno como 9.999.999) o deja
+  el rendimiento fuera de 2–30 km/L, la fila se importa igual con sus litros y su monto y queda marcada «odómetro no confiable».
+- **Rendimiento referencial.** El KPI, «Cargas para revisar», el reporte de rendimiento y la ficha del vehículo calculan el km/L
+  sólo con tramos de odómetro creíble, y explican cuántos tramos se excluyen y por qué. «Rendimiento bajo» se unifica en 6 km/L.
+- **Frecuencia de carga declarada** (mensual, trimestral o semestral) con la pregunta para GEFA a la vista. Es una configuración:
+  no filtra los datos. La ven y la cambian sólo el encargado de vehículos y el administrador nacional.
+- El archivo de ejemplo es ficticio. Ningún dato del archivo real de COPEC ni de los documentos de taller entra en la maqueta.
+
+Las órdenes de trabajo (cotización, aprobación firmada, informe técnico y cierre con factura, descritos en el mismo correo) no
+cambian en esta tanda.
+
+### Pendientes y preguntas para GEFA
+
+- ¿Quién descargará y cargará el archivo de COPEC, y con qué frecuencia (mensual, trimestral o semestral)?
+- ¿Sirve el rango de 2–30 km/L para dar por creíble un odómetro? Está pensado para autos y camionetas; para motos, camiones y
+  equipos hace falta un rango por tipo de vehículo.
+- ¿Basta con 6 km/L como umbral de «rendimiento bajo», o debe depender del tipo de vehículo?
+- Los 81 departamentos del archivo de COPEC: ¿cómo se relacionan con las unidades y los centros de costo?
+- El RUT del conductor y el nombre del atendedor que trae el archivo: se propone no cargar el atendedor y definir con Fiscalía
+  cómo se guarda el RUT del conductor y el número de tarjeta.
+- Ciclo de la orden de trabajo descrito el 03-12-2026: se incorpora en la tanda siguiente.
+- El manual en PDF (`manuales/manual-usuario-v4.pdf`) todavía no describe estos cambios: el repositorio no tiene su fuente.
 
 ## Cómo probarla
 
