@@ -1784,15 +1784,22 @@ VEH.filter(v=>v.modalidad.startsWith("Pool")&&v.estado==="DISP").forEach((v,i)=>
     CARGAS.push({id:nCarga++,fecha:iso(f).slice(0,10),pat:v.pat,origen:j===3&&i%4===0?"Efectivo":"Tarjeta COPEC",est:ESTACIONES[(i+j)%ESTACIONES.length],lt:lts[j],monto:lts[j]*(v.comb.startsWith("Diésel")?1180:1320),km:kms[j],cond:["c1","c2","c3","p6","p7"][(i+j)%5]});
   }
 });
+/* Archivo de ejemplo, ficticio. Como el archivo real de COPEC, cada fila trae la hora y el comprobante de transacción,
+   que es único por carga y sirve para detectar duplicados. Incluye un odómetro que retrocede, un 9.999.999 de relleno
+   y dos cargas legítimas del mismo vehículo el mismo día, con iguales litros, monto y estación. */
 const COPEC_ARCHIVO = [
- {fecha:"2026-10-19",pat:"SZWY-98",tarjeta:"TCT ···· 4366",lt:41,monto:54120,km:80790,est:"Copec Ruta 5 Sur km 150"},
- {fecha:"2026-10-20",pat:"SZWY-98",tarjeta:"TCT ···· 4366",lt:38,monto:50160,km:80420,est:"Petrobras Chillán"},
- {fecha:"2026-10-21",pat:"PLLH-22",tarjeta:"TCT ···· 5099",lt:52,monto:61360,km:119380,est:"Copec Av. Matta"},
- {fecha:"2026-10-21",pat:"PLLH-22",tarjeta:"TCT ···· 5099",lt:52,monto:61360,km:119380,est:"Copec Av. Matta"},
- {fecha:"2026-10-15",pat:"PLLH-76",tarjeta:"TCT ···· 4733",lt:44,monto:51920,km:71210,est:"Copec Limache"},
- {fecha:"2026-10-16",pat:"PLLH-76",tarjeta:"TCT ···· 4733",lt:46,monto:54280,km:71330,est:"Copec Av. Matta"},
- {fecha:"2026-10-07",pat:"SHPY-15",tarjeta:"TCT ···· 6198",lt:30,monto:39600,km:90690,est:"Copec Viña del Mar"},
- {fecha:"2026-10-08",pat:"ZT-4471",tarjeta:"TCT ···· 9020",lt:40,monto:47200,km:15210,est:"Shell Rancagua"},
+ {comp:"700100231",fecha:"2026-10-19",hora:"08:42",pat:"SZWY-98",tarjeta:"TCT ···· 4366",lt:41,monto:54120,km:80790,est:"Copec Ruta 5 Sur km 150"},
+ {comp:"700100377",fecha:"2026-10-20",hora:"18:05",pat:"SZWY-98",tarjeta:"TCT ···· 4366",lt:38,monto:50160,km:80420,est:"Petrobras Chillán"},
+ {comp:"700100512",fecha:"2026-10-21",hora:"16:30",pat:"SZWY-98",tarjeta:"TCT ···· 4366",lt:38,monto:50160,km:81260,est:"Copec Av. Matta"},
+ {comp:"700100498",fecha:"2026-10-21",hora:"09:15",pat:"PLLH-22",tarjeta:"TCT ···· 5099",lt:52,monto:61360,km:119380,est:"Copec Av. Matta"},
+ {comp:"700100498",fecha:"2026-10-21",hora:"09:15",pat:"PLLH-22",tarjeta:"TCT ···· 5099",lt:52,monto:61360,km:119380,est:"Copec Av. Matta"},
+ {comp:"700099874",fecha:"2026-10-15",hora:"07:50",pat:"PLLH-76",tarjeta:"TCT ···· 4733",lt:44,monto:51920,km:71210,est:"Copec Limache"},
+ {comp:"700099960",fecha:"2026-10-16",hora:"19:20",pat:"PLLH-76",tarjeta:"TCT ···· 4733",lt:46,monto:54280,km:71330,est:"Copec Av. Matta"},
+ {comp:"700099702",fecha:"2026-10-14",hora:"12:10",pat:"SHPY-15",tarjeta:"TCT ···· 6198",lt:30,monto:39600,km:90690,est:"Copec Viña del Mar"},
+ {comp:"700100155",fecha:"2026-10-18",hora:"13:25",pat:"SHPY-15",tarjeta:"TCT ···· 6198",lt:38,monto:50160,km:9999999,est:"Copec Viña del Mar"},
+ {comp:"700100031",fecha:"2026-10-17",hora:"08:05",pat:"SZCK-83",tarjeta:"TCT ···· 2817",lt:30,monto:39600,km:52020,est:"Copec Av. Matta"},
+ {comp:"700100089",fecha:"2026-10-17",hora:"17:40",pat:"SZCK-83",tarjeta:"TCT ···· 2817",lt:30,monto:39600,km:52380,est:"Copec Av. Matta"},
+ {comp:"700099311",fecha:"2026-10-08",hora:"11:00",pat:"ZT-4471",tarjeta:"TCT ···· 9020",lt:40,monto:47200,km:15210,est:"Shell Rancagua"},
 ];
 let copecImportado=false;
 
@@ -2423,6 +2430,11 @@ function abrirConductor(id){
 }
 
 /* ======================= COMBUSTIBLE Y GASTOS ======================= */
+/* Odómetro de COPEC (observación de N. Castro, GEFA, 03-12-2026): el conductor dicta el odómetro y el vendedor de la estación
+   lo digita a mano. Lo confiable de cada carga son los litros y el monto; el rendimiento es sólo referencial. Un odómetro es
+   dudoso si retrocede, si supera 1.500.000 km (valores de relleno como 9.999.999) o si deja el rendimiento fuera de 2–30 km/L
+   (supuesto para autos y camionetas: falta validarlo para motos y equipos). Bajo 6 km/L el tramo es válido, pero se marca. */
+const ODO_MAX=1500000, REND_MIN=2, REND_MAX=30, REND_BAJO=6, fRend=r=>r.toFixed(1).replace(".",",");
 function rendimientos(){ const out=[]; VEH.forEach(v=>{const cs=CARGAS.filter(c=>c.pat===v.pat).sort((a,b)=>a.km-b.km); cs.forEach((c,i)=>{ if(i){ out.push({...c,rend:(c.km-cs[i-1].km)/c.lt}); } })}); return out; }
 /* Cargas para revisar (v4, 10-11-2026), hallazgo §5.4 de la auditoría del ERS: reglas simples que marcan una carga
    para que un tercero la revise. No acusan a nadie; sólo ordenan la revisión. */
@@ -2464,29 +2476,37 @@ function vCombustible(){
     `<section class="panel"><header><div><h2>Todas las cargas · ${pTxt}</h2><span class="sub">Ordenadas de la más reciente a la más antigua</span></div></header>${cargas.length?`<div class="tabla-env"><table><thead><tr><th>Fecha</th><th>Patente</th><th>Pago</th><th>Estación</th><th class="d">Litros</th><th class="d">Monto</th><th class="d">Odómetro (km)</th><th class="d">Rendimiento (km/L)</th><th>Conductor</th></tr></thead><tbody>${ver.map(x=>`<tr class="clic" data-veh="${x.pat}"><td class="num">${fF(x.fecha)}</td><td>${placa(x.pat)}</td><td class="peq">${x.origen==="Efectivo"?"Efectivo":"Tarjeta COPEC"}</td><td class="peq">${esc(x.est)}</td><td class="d">${x.lt}</td><td class="d">${clp(x.monto)}</td><td class="d">${km(x.km)}</td><td class="d">${rd[x.id]?(rd[x.id]<6?chip(rd[x.id].toFixed(1).replace(".",",")+" bajo","c-pend","!"):rd[x.id].toFixed(1).replace(".",",")):'<span class="tenue" title="Primera carga registrada del vehículo">—</span>'}</td><td class="peq">${esc(nom(x.cond))}</td></tr>`).join("")}</tbody></table></div>${pie}<div class="pie-tabla"><span>Total ${pTxt}: ${cargas.length} cargas · ${km(lt)} litros</span><span class="total">${clp(mC)}</span></div>`:`<div class="cuerpo"><p class="tenue">No hay cargas en ${pTxt}.</p></div>`}</section>`; }
   if(t==="copec"){ const val=validarCopec(); const ok=val.filter(x=>!x.err.length);
     c=`<p class="intro-tab">Cómo se cargaría el archivo mensual de transacciones que entrega COPEC por las tarjetas de combustible, en vez de digitar cada carga. Es un archivo de ejemplo de octubre de 2026; no depende del periodo elegido arriba.</p><section class="panel"><header><div><h2>Archivo de transacciones COPEC</h2><span class="sub">copec_transacciones_octubre_2026.csv · ${COPEC_ARCHIVO.length} filas (ejemplo)</span></div>${copecImportado?chip("Importado","c-disp","✓"):`<button class="btn" type="button" id="btn-copec">Importar ${ok.length} filas válidas</button>`}</header>
-    <div class="cuerpo"><p class="tenue peq">Antes de importar se valida cada fila: patente registrada, odómetro mayor que la carga anterior, rendimiento razonable y filas duplicadas. Las filas con error no se importan.</p></div>
-    <div class="tabla-env"><table><thead><tr><th>Fecha</th><th>Patente</th><th>Tarjeta</th><th>Estación</th><th class="d">Litros</th><th class="d">Monto</th><th class="d">Odómetro (km)</th><th>Validación</th></tr></thead><tbody>${val.map(x=>`<tr><td class="num">${fF(x.fecha)}</td><td>${placa(x.pat)}</td><td class="mono peq">${x.tarjeta}</td><td class="peq">${esc(x.est)}</td><td class="d">${x.lt}</td><td class="d">${clp(x.monto)}</td><td class="d">${km(x.km)}</td><td>${x.err.length?x.err.map(e=>chip(e,"c-malo","✕")).join(" "):x.av.length?x.av.map(e=>chip(e,"c-pend","!")).join(" "):chip("Válida","c-disp","✓")}</td></tr>`).join("")}</tbody></table></div></section>`; }
+    <div class="cuerpo"><p class="tenue peq">Antes de importar se valida cada fila. Se rechazan sólo dos casos: patente no registrada y fila duplicada (mismo comprobante de transacción). El odómetro lo dicta el conductor y lo digita el vendedor de la estación, así que no es confiable: si retrocede, supera ${km(ODO_MAX)} km o deja el rendimiento fuera de ${REND_MIN}–${REND_MAX} km/L, la fila se importa igual con sus litros y su monto, queda marcada «odómetro no confiable» y no se usa para el rendimiento.</p></div>
+    <div class="tabla-env"><table><thead><tr><th>Comprobante</th><th>Fecha y hora</th><th>Patente</th><th>Tarjeta</th><th>Estación</th><th class="d">Litros</th><th class="d">Monto</th><th class="d">Odómetro (km)</th><th>Validación</th></tr></thead><tbody>${val.map(x=>`<tr><td class="mono peq">${esc(x.comp)}</td><td class="num">${fF(x.fecha)} ${esc(x.hora)}</td><td>${placa(x.pat)}</td><td class="mono peq">${x.tarjeta}</td><td class="peq">${esc(x.est)}</td><td class="d">${x.lt}</td><td class="d">${clp(x.monto)}</td><td class="d">${km(x.km)}</td><td>${x.err.length?x.err.map(e=>chip(e,"c-malo","✕")).join(" "):x.av.length?x.av.map(e=>chip(e,"c-pend","!")).join(" "):chip("Válida","c-disp","✓")}</td></tr>`).join("")}</tbody></table></div></section>`; }
   if(t==="gastos"){ c=`<p class="intro-tab">Gastos del vehículo que no son combustible: mantenciones y reparaciones, seguros, permiso de circulación, revisión técnica, peajes, estacionamientos y lavado. Cada uno se registra con su factura o boleta; las órdenes de trabajo cerradas generan su gasto solas.</p><section class="panel"><header><div><h2>Facturas y boletas · ${pTxt}</h2><span class="sub">La imputación es el folio presupuestario al que se carga el gasto</span></div></header>${gastos.length?`<div class="tabla-env"><table><thead><tr><th>Fecha</th><th>Patente</th><th>Documento</th><th>Proveedor</th><th>Tipo de gasto</th><th>Imputación (folio)</th><th class="d">Monto</th></tr></thead><tbody>${gastos.map(x=>`<tr class="clic" data-veh="${x.pat}"><td class="num">${fF(x.fecha)}</td><td>${placa(x.pat)}</td><td class="peq">${x.doc} ${esc(x.n)}${x.ot?`<br><span class="tenue">${x.ot}</span>`:""}</td><td class="peq">${esc(x.prov)}</td><td class="peq">${TGX[x.tipo]}</td><td class="mono">${x.folio}</td><td class="d">${clp(x.monto)}</td></tr>`).join("")}</tbody></table></div><div class="pie-tabla"><span>Total ${pTxt}: ${gastos.length} documentos</span><span class="total">${clp(mG)}</span></div>`:`<div class="cuerpo"><p class="tenue">No hay facturas ni boletas en ${pTxt}.</p></div>`}</section>`; }
   return `<div class="cab-comb"><div><h1>Combustible y gastos</h1><p>Cuánto se gastó en combustible y en el resto de los gastos de los vehículos, y qué cargas conviene revisar.</p></div>
     <div class="campo per-comb"><label for="c-per">Periodo</label><select id="c-per">${meses.map(m=>`<option value="${m}" ${m===per?"selected":""}>${perCombTxt(m).replace(/^./,x=>x.toUpperCase())}</option>`).join("")}<option value="todo" ${per==="todo"?"selected":""}>Todo el registro</option></select></div></div>`+
     resumen+tabsHTML(tabs,t,"data-ct")+c;
 }
 function validarCopec(){
-  const vistos=new Set();
-  return COPEC_ARCHIVO.map(x=>{ const err=[], av=[]; const k=[x.fecha,x.pat,x.lt,x.km].join("|");
+  const vistos=new Set(), t=y=>y.fecha+" "+(y.hora||"");
+  return COPEC_ARCHIVO.map(x=>{ const err=[], av=[]; let odo=null;
+    const k=x.comp?"comp|"+x.comp:[x.fecha,x.hora,x.pat,x.lt,x.monto].join("|"); // clave: el comprobante de transacción de COPEC
     if(!VX[x.pat]) err.push("Patente no registrada");
     if(vistos.has(k)) err.push("Fila duplicada"); vistos.add(k);
-    const prev=CARGAS.filter(c=>c.pat===x.pat&&c.fecha<=x.fecha).sort((a,b)=>b.km-a.km)[0];
-    const prevArch=COPEC_ARCHIVO.filter(y=>y!==x&&y.pat===x.pat&&y.fecha<x.fecha).sort((a,b)=>b.km-a.km)[0];
-    const ref=[prev,prevArch].filter(Boolean).sort((a,b)=>b.km-a.km)[0];
-    if(ref&&x.km<=ref.km&&!err.length) err.push("Odómetro menor al anterior");
-    if(ref&&x.km>ref.km&&(x.km-ref.km)/x.lt<4) av.push("Rendimiento bajo: "+((x.km-ref.km)/x.lt).toFixed(1).replace(".",",")+" km/L");
-    return {...x,err,av}; });
+    if(!err.length){ // el odómetro sólo genera avisos: la fila entra con sus litros y su monto
+      const prev=CARGAS.filter(c=>c.pat===x.pat&&!c.comp&&!c.odoDudoso&&c.fecha<=x.fecha).sort((a,b)=>b.km-a.km)[0];
+      const prevArch=COPEC_ARCHIVO.filter(y=>y!==x&&y.pat===x.pat&&t(y)<t(x)&&y.km<=ODO_MAX).sort((a,b)=>b.km-a.km)[0];
+      const ref=[prev,prevArch].filter(Boolean).sort((a,b)=>b.km-a.km)[0], r=ref&&x.km>ref.km?(x.km-ref.km)/x.lt:null;
+      if(x.km>ODO_MAX) odo="Odómetro sobre "+km(ODO_MAX)+" km";
+      else if(ref&&x.km<=ref.km) odo="Odómetro menor al anterior";
+      else if(r!==null&&(r<REND_MIN||r>REND_MAX)) odo=`Rendimiento ${fRend(r)} km/L, fuera de ${REND_MIN}–${REND_MAX}`;
+      else if(r!==null&&r<REND_BAJO) av.push("Rendimiento bajo: "+fRend(r)+" km/L");
+      if(odo) av.unshift(odo+" · odómetro no confiable"); }
+    return {...x,err,av,odo}; });
 }
 post.combustible = ()=>{ const V=$("#vista"); V.querySelectorAll("[data-ct]").forEach(b=>b.onclick=()=>{sel.combTab=b.dataset.ct;render()});
   const cp=$("#c-per"); if(cp) cp.onchange=e=>{sel.combPer=e.target.value; sel.cmbPag=0; render()};
   V.querySelectorAll("[data-pg]").forEach(b=>b.onclick=()=>{sel.cmbPag=(sel.cmbPag||0)+ +b.dataset.pg; render()});
-  const bc=$("#btn-copec"); if(bc) bc.onclick=()=>{ const ok=validarCopec().filter(x=>!x.err.length); ok.forEach(x=>CARGAS.push({id:nCarga++,fecha:x.fecha,pat:x.pat,origen:"Tarjeta COPEC",est:x.est,lt:x.lt,monto:x.monto,km:x.km,cond:null})); copecImportado=true; audit("Importa archivo COPEC","octubre 2026","—",ok.length+" cargas"); tostada(`${ok.length} cargas importadas. ${COPEC_ARCHIVO.length-ok.length} filas rechazadas.`); render(); };
+  const bc=$("#btn-copec"); if(bc) bc.onclick=()=>{ if(!puedeGestionar()) return; const ok=validarCopec().filter(x=>!x.err.length), nd=ok.filter(x=>x.odo).length;
+    ok.forEach(x=>CARGAS.push({id:nCarga++,fecha:x.fecha,hora:x.hora,comp:x.comp,pat:x.pat,origen:"Tarjeta COPEC",est:x.est,lt:x.lt,monto:x.monto,km:x.km,odoDudoso:x.odo||null,cond:null})); copecImportado=true;
+    audit("Importa archivo COPEC","octubre 2026","—",ok.length+" cargas"+(nd?" · "+nd+" con odómetro no confiable":""));
+    tostada(`${ok.length} cargas importadas${nd?` (${nd} con odómetro no confiable: cuentan sus litros y su monto, no el rendimiento)`:""}. ${COPEC_ARCHIVO.length-ok.length} filas rechazadas.`); render(); };
 };
 
 /* ======================= REPORTES ======================= */
